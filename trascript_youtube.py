@@ -206,7 +206,7 @@ def transcribe_youtube_video(audio_path: str, model_size: str) -> None:
         raise
 
 
-def main() -> None:
+def main() -> int:
     """
     Main function to process podcast files.
     """
@@ -239,30 +239,39 @@ def main() -> None:
     # Set up logging with the specified level
     setup_logging(getattr(logging, args.log_level))
 
-    if args.yt:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            #    audio_file = download_youtube_audio(args.yt, tmpdir)
-            #    transcribe_youtube_video(audio_file, args.model)
-            #    os.unlinkaudio_file)
-            tmpdir = "wavfiles"
-            source_mp3_file_path = download_youtube_audio(args.yt, tmpdir)   
-            # Convert MP3 to WAV if needed
-            wav_file = Path(source_mp3_file_path).with_suffix(".wav")
-            if not wav_file.exists():
-                logger.info(f"Converting to WAV format...")
-                encode_to_wav_file(source_mp3_file_path, str(wav_file))
-            transcribe_youtube_video(str(wav_file), args.model)
-
-#        if args.audio_dir:
-#            output_dir = args.audio_dir
-#            Path(output_dir).mkdir(parents=True, exist_ok=True)
-#            process_audio(output_dir)
-#        else:
-#            with tempfile.TemporaryDirectory() as tmpdir:
-#                process_audio(tmpdir)
-#
-    else:
+    if not args.yt:
         print("Missing mandatory param --yt.")
+        return 1
+    
+    if not args.audio_dir:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            logger.debug(f"Saving temp files in {tmpdir}")
+            source_mp3_file_path = download_youtube_audio(args.yt, tmpdir)
+            logger.debug(f"Mp3 audio saved to {source_mp3_file_path}")
+            wav_file = Path(source_mp3_file_path).with_suffix(".wav")
+            logger.info(f"Converting to WAV format...")
+            encode_to_wav_file(source_mp3_file_path, str(wav_file))
+            transcribe_youtube_video(str(wav_file), args.model)
+            # all files under the temp dir are deleted, together with the whole dir
+
+    else:
+        output_dir = args.audio_dir
+        output_dir = "wavfiles"
+        logger.debug(f"Saving files in {output_dir}")
+        Path(output_dir).mkdir(parents=True, exist_ok=True)
+        source_mp3_file_path = download_youtube_audio(args.yt, output_dir)   
+        logger.debug(f"Mp3 audio saved to {source_mp3_file_path}")
+        # Convert MP3 to WAV if needed
+        wav_file = Path(source_mp3_file_path).with_suffix(".wav")
+        if not wav_file.exists():
+            logger.info(f"Converting to WAV format...")
+            encode_to_wav_file(source_mp3_file_path, str(wav_file))
+        transcribe_youtube_video(str(wav_file), args.model)
+        logger.debug(f"Clean up files: WAV")
+        os.unlink(wav_file)
+
+    return 0
+
 
 
 if __name__ == "__main__":
