@@ -1,0 +1,6 @@
+# Download youtube videos
+yt-dlp
+# Audio file format conversion
+pydub
+# https://absadiki.github.io/pywhispercpp/
+pywhispercpp
