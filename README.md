@@ -24,7 +24,7 @@ pip install -r requirements.txt
 The YouTube video download is done using [yt-dlp](https://github.com/yt-dlp/yt-dlp). The audio file transcription is done using [pywhispercpp](https://github.com/abdeladim-s/pywhispercpp), and should be able to leverage GPU on different systems.
 
 ```bash
-python trascript_youtube.py --yt <YOUTUBE_VIDEO_URL> --model medium --log-level INFO
+python transcript_youtube.py --yt <YOUTUBE_VIDEO_URL> --model medium --log-level INFO
 ```
 
 Language of the video is automatically detected, so it works with all the languages supported by whisper.  
@@ -76,7 +76,7 @@ More on available models at https://absadiki.github.io/pywhispercpp/#pywhispercp
 - Quality of the models:
   - The quality bump in the translation between base and small model is noticable, with small model way better than base model (more words translated, better puntuation, etc).
   - The quality bump in the translation between small and medium, altough noticable, doesn't impact significantly the final quality of the translation. However, medium model captured a few specific words, while small model didn't, some more abbreviations and brand names, but the message is understandable.
-  - So, **my reccommendation** is to use small model, if only CPU is available: it does its job with minor issues. Otherwise, if a GPU is available, or a good quality of the transcription is needed, or time is not an issue, use the medium model.
+  - So, **my reccommendation** is to use small model if CPU is the only available option: it does its job with minor issues. Otherwise, if a GPU is available, or a good quality of the transcription is needed, or time is not an issue, use the medium model.
 - Temporary WAV files are created during processing in a temporary directory, and automatically cleaned up if the transcription was successful
 - whisper models are downloaded under the `whisper_models` project folder, instead of user folder.
   - change it in the code if you prefer to use shared models across different apps using whispercpp module.

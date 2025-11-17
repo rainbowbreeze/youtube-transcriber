@@ -2,7 +2,7 @@
 
 This project is a Python command-line application for transcribing YouTube videos. It downloads the audio from a YouTube video in MP3 format, converts it to WAV, and then uses the `pywhispercpp` library to transcribe the audio to text.
 
-The main script is `trascript_youtube.py`. It uses the following libraries:
+The main script is `transcript_youtube.py`. It uses the following libraries:
 - `yt-dlp` to download the audio from YouTube.
 - `pydub` to convert audio files.
 - `pywhispercpp` to perform the audio transcription.
@@ -27,13 +27,13 @@ The main script is `trascript_youtube.py`. It uses the following libraries:
 To transcribe a YouTube video, run the following command:
 
 ```bash
-python trascript_youtube.py --yt <YOUTUBE_VIDEO_URL>
+python transcript_youtube.py --yt <YOUTUBE_VIDEO_URL>
 ```
 
 You can also specify the model size to use for transcription:
 
 ```bash
-python trascript_youtube.py --yt <YOUTUBE_VIDEO_URL> --model <MODEL_SIZE>
+python transcript_youtube.py --yt <YOUTUBE_VIDEO_URL> --model <MODEL_SIZE>
 ```
 
 Available model sizes are: `tiny`, `base`, `small`, `medium`, `large-v1`, `large-v2`, `large-v3`.
