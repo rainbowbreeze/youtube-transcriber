@@ -273,7 +273,6 @@ def main() -> int:
 
     else:
         output_dir = args.audio_dir
-        output_dir = "wavfiles"
         logger.debug(f"Saving files in {output_dir}")
         transcribe_youtube_video(args.yt, output_dir, args.model)
 
