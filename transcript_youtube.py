@@ -12,7 +12,7 @@ from pydub import AudioSegment
 import yt_dlp
 import tempfile
 import os
-
+from pathvalidate import sanitize_filepath
 
 # Global logger variable
 logger : logging.Logger
@@ -128,6 +128,7 @@ def download_youtube_audio(url: str, output_path: str) -> str:
             'preferredquality': '4'
         }],
         #'outtmpl': os.path.join(output_path, '%(title)s.%(ext)s'),
+        #'outtmpl': os.path.join(output_path, sanitize_filepath('%(title)s.%(ext)s')),
         'outtmpl': os.path.join(output_path, 'short_file_name.%(ext)s'),
     }
 
@@ -136,6 +137,7 @@ def download_youtube_audio(url: str, output_path: str) -> str:
         # Construct the expected output filename after post-processing
         # The extension will be 'wav' due to preferredcodec
         #file_title: str = f"{info['title']}.mp3"
+        #file_title: str = f"{sanitize_filepath(info['title'])}.mp3"
         file_title: str = "short_file_name.mp3"
         final_audio_path = os.path.join(output_path, file_title)
         return final_audio_path
@@ -167,15 +169,32 @@ def encode_to_wav_file(mp3_source_path: str, wav_dest_path: str) -> None:
         raise
 
 
-def transcribe_youtube_video(audio_path: str, model_size: str) -> None:
+def transcribe_youtube_video(youtube_url: str, working_dir: str, model_size: str) -> None:
     """
-    Transcribes a YouTube video from an audio file and prints the transcription to stdout.
+    Transcribes a YouTube video downloading its audio file and then transcripting it to stdout.
 
     Args:
-        audio_path: The path to the audio file.
+        youtube_url: The url of the YouTube video to transcribe
+        working_dir: The folder (temporary or permanent) where to save audio files
         model_size: The size of the Whisper model to use.
     """
-    logger.info(f"Starting transcription of '{Path(audio_path).name}' using whisper.cpp library...")
+
+    logger.info(f"Starting transcription of '{youtube_url}' in {working_dir}")
+
+    # Creates the working dir if it doesn't exists
+    Path(working_dir).mkdir(parents=True, exist_ok=True)
+
+    # Download only the audio of the video, and convert it on-the-fly to mp3
+    source_mp3_file_path = download_youtube_audio(youtube_url, working_dir)   
+    logger.debug(f"Mp3 audio saved to {source_mp3_file_path}")
+
+    # Convert MP3 to WAV if needed
+    wav_file = Path(source_mp3_file_path).with_suffix(".wav")
+    if not wav_file.exists():
+        logger.info(f"Converting to WAV format...")
+        encode_to_wav_file(source_mp3_file_path, str(wav_file))
+
+    logger.debug(f"Starting transcription of '{Path(wav_file).name}' using whisper.cpp library...")
 
     try:
         models_dir = Path("whisper_models")
@@ -183,7 +202,7 @@ def transcribe_youtube_video(audio_path: str, model_size: str) -> None:
             logger.info(f"Creating directory for whisper models: {models_dir}")
             models_dir.mkdir()
 
-        wav_file = Path(audio_path)
+        wav_file = Path(wav_file)
 
         model = Model(model_size, models_dir=str(models_dir))
         logger.debug("Transcribing with whisper.cpp...")
@@ -191,18 +210,21 @@ def transcribe_youtube_video(audio_path: str, model_size: str) -> None:
 
         segments = model.transcribe(str(wav_file), language=None, translate=False, print_progress=False)
 
-        print(f"** {Path(audio_path).stem} **\n")
+        #print(f"** {Path(audio_path).stem} **\n")
+        logger.info("-- Transcription --")
         for segment in segments:
             print(segment.text, end=" ", flush=True)
         print()
+        logger.info("-- End Transcription --")
 
         time_for_transcription = time.time() - start_time
         logger.info(f"Transcription completed in {time_for_transcription:.0f} seconds.")
 
+        logger.debug(f"Clean up WAV file at {wav_file}")
         wav_file.unlink()
 
     except Exception as e:
-        logger.error(f"Error processing {audio_path}: {str(e)}")
+        logger.error(f"Error processing {wav_file}: {str(e)}")
         raise
 
 
@@ -246,29 +268,14 @@ def main() -> int:
     if not args.audio_dir:
         with tempfile.TemporaryDirectory() as tmpdir:
             logger.debug(f"Saving temp files in {tmpdir}")
-            source_mp3_file_path = download_youtube_audio(args.yt, tmpdir)
-            logger.debug(f"Mp3 audio saved to {source_mp3_file_path}")
-            wav_file = Path(source_mp3_file_path).with_suffix(".wav")
-            logger.info(f"Converting to WAV format...")
-            encode_to_wav_file(source_mp3_file_path, str(wav_file))
-            transcribe_youtube_video(str(wav_file), args.model)
+            transcribe_youtube_video(args.yt, tmpdir, args.model)
             # all files under the temp dir are deleted, together with the whole dir
 
     else:
         output_dir = args.audio_dir
         output_dir = "wavfiles"
         logger.debug(f"Saving files in {output_dir}")
-        Path(output_dir).mkdir(parents=True, exist_ok=True)
-        source_mp3_file_path = download_youtube_audio(args.yt, output_dir)   
-        logger.debug(f"Mp3 audio saved to {source_mp3_file_path}")
-        # Convert MP3 to WAV if needed
-        wav_file = Path(source_mp3_file_path).with_suffix(".wav")
-        if not wav_file.exists():
-            logger.info(f"Converting to WAV format...")
-            encode_to_wav_file(source_mp3_file_path, str(wav_file))
-        transcribe_youtube_video(str(wav_file), args.model)
-        logger.debug(f"Clean up files: WAV")
-        os.unlink(wav_file)
+        transcribe_youtube_video(args.yt, output_dir, args.model)
 
     return 0
 
