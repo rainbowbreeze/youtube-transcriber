@@ -4,3 +4,5 @@ yt-dlp
 pydub
 # https://absadiki.github.io/pywhispercpp/
 pywhispercpp
+# File name validation
+pathvalidate
