@@ -36,7 +36,33 @@ You can also specify the model size to use for transcription:
 python transcript_youtube.py --yt <YOUTUBE_VIDEO_URL> --model <MODEL_SIZE>
 ```
 
+To set the logging level:
+
+```bash
+python transcript_youtube.py --yt <YOUTUBE_VIDEO_URL> --log-level <LOG_LEVEL>
+```
+
+To specify a directory for audio files:
+
+```bash
+python transcript_youtube.py --yt <YOUTUBE_VIDEO_URL> --audio-dir <AUDIO_DIRECTORY>
+```
+
+To save the transcription to a file:
+
+```bash
+python transcript_youtube.py --yt <YOUTUBE_VIDEO_URL> --tofile <OUTPUT_FILENAME>
+```
+
+To suppress logging output:
+
+```bash
+python transcript_youtube.py --yt <YOUTUBE_VIDEO_URL> --nologs
+```
+
 Available model sizes are: `tiny`, `base`, `small`, `medium`, `large-v1`, `large-v2`, `large-v3`.
+
+Note: The downloaded audio file will be named after the video title.
 
 # Development Conventions
 

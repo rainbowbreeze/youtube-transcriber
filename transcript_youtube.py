@@ -18,14 +18,21 @@ from pathvalidate import sanitize_filepath
 logger : logging.Logger
 
 
-def setup_logging(log_level=logging.INFO):
+def setup_logging(log_level=logging.INFO, enabled: bool = True):
     """
     Set up logging configuration.
     
     Args:
         log_level: The logging level to use (default: INFO)
+        enabled: Whether logging is enabled.
     """
     global logger
+    if not enabled:
+        logging.basicConfig(level=logging.CRITICAL + 1)
+        logger = logging.getLogger(__name__)
+        logger.propagate = False
+        return logger
+
     logging.basicConfig(
         level=log_level,
         format='%(asctime)s - %(levelname)s - %(message)s',
@@ -87,7 +94,7 @@ def transcribe_audio_to_text(source_audio_file_path: str, output_txt_file_path: 
         raise
 
 
-def download_youtube_audio(url: str, output_path: str) -> str:
+def download_youtube_audio(url: str, output_path: str) -> tuple[str, str]:
     """
     Downloads the audio from a YouTube video.
 
@@ -96,7 +103,7 @@ def download_youtube_audio(url: str, output_path: str) -> str:
         output_path: The directory to save the audio file.
 
     Returns:
-        The path to the downloaded audio file.
+        A tuple containing the path to the downloaded audio file and the sanitized video title.
     """
 
     """
@@ -116,8 +123,10 @@ def download_youtube_audio(url: str, output_path: str) -> str:
                 '-acodec', 'pcm_s16le'
             ]
         },
+        # No . between title and ext, because ext has already the . char
         'outtmpl': os.path.join(output_path, '%(title)s.%(ext)s'),
-    }    """
+    }    
+    """
     ydl_opts = {
         'final_ext': 'mp3',
         'format': 'ba[acodec^=mp3]/ba/b',
@@ -127,20 +136,23 @@ def download_youtube_audio(url: str, output_path: str) -> str:
             'preferredcodec': 'mp3',
             'preferredquality': '4'
         }],
-        #'outtmpl': os.path.join(output_path, '%(title)s.%(ext)s'),
-        #'outtmpl': os.path.join(output_path, sanitize_filepath('%(title)s.%(ext)s')),
-        'outtmpl': os.path.join(output_path, 'short_file_name.%(ext)s'),
+        # No . between title and ext, because ext has already the . char
+        'outtmpl': os.path.join(output_path, '%(title)s%(ext)s'),
     }
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        # Construct the expected output filename after post-processing
-        # The extension will be 'wav' due to preferredcodec
-        #file_title: str = f"{info['title']}.mp3"
-        #file_title: str = f"{sanitize_filepath(info['title'])}.mp3"
-        file_title: str = "short_file_name.mp3"
-        final_audio_path = os.path.join(output_path, file_title)
-        return final_audio_path
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            sanitized_title = sanitize_filepath(info['title'])
+            file_title = f"{sanitized_title}.mp3"
+            final_audio_path = os.path.join(output_path, file_title)
+            return final_audio_path, sanitized_title
+    except yt_dlp.utils.DownloadError as e:
+        logger.error(f"Error downloading video: {e}")
+        raise
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during download: {e}")
+        raise
 
 
 def encode_to_wav_file(mp3_source_path: str, wav_dest_path: str) -> None:
@@ -169,7 +181,7 @@ def encode_to_wav_file(mp3_source_path: str, wav_dest_path: str) -> None:
         raise
 
 
-def transcribe_youtube_video(youtube_url: str, working_dir: str, model_size: str) -> None:
+def transcribe_youtube_video(youtube_url: str, working_dir: str, model_size: str, to_file_arg: str | None) -> None:
     """
     Transcribes a YouTube video downloading its audio file and then transcripting it to stdout.
 
@@ -177,26 +189,26 @@ def transcribe_youtube_video(youtube_url: str, working_dir: str, model_size: str
         youtube_url: The url of the YouTube video to transcribe
         working_dir: The folder (temporary or permanent) where to save audio files
         model_size: The size of the Whisper model to use.
+        to_file_arg: If and where to save the transcription to a file.
     """
-
-    logger.info(f"Starting transcription of '{youtube_url}' in {working_dir}")
-
-    # Creates the working dir if it doesn't exists
-    Path(working_dir).mkdir(parents=True, exist_ok=True)
-
-    # Download only the audio of the video, and convert it on-the-fly to mp3
-    source_mp3_file_path = download_youtube_audio(youtube_url, working_dir)   
-    logger.debug(f"Mp3 audio saved to {source_mp3_file_path}")
-
-    # Convert MP3 to WAV if needed
-    wav_file = Path(source_mp3_file_path).with_suffix(".wav")
-    if not wav_file.exists():
-        logger.info(f"Converting to WAV format...")
-        encode_to_wav_file(source_mp3_file_path, str(wav_file))
-
-    logger.debug(f"Starting transcription of '{Path(wav_file).name}' using whisper.cpp library...")
-
     try:
+        logger.info(f"Starting transcription of '{youtube_url}' in {working_dir}")
+
+        # Creates the working dir if it doesn't exists
+        Path(working_dir).mkdir(parents=True, exist_ok=True)
+
+        # Download only the audio of the video, and convert it on-the-fly to mp3
+        source_mp3_file_path, video_title = download_youtube_audio(youtube_url, working_dir)   
+        logger.debug(f"Mp3 audio saved to {source_mp3_file_path}")
+
+        # Convert MP3 to WAV if needed
+        wav_file = Path(source_mp3_file_path).with_suffix(".wav")
+        if not wav_file.exists():
+            logger.info(f"Converting to WAV format...")
+            encode_to_wav_file(source_mp3_file_path, str(wav_file))
+
+        logger.debug(f"Starting transcription of '{Path(wav_file).name}' using whisper.cpp library...")
+
         models_dir = Path("whisper_models")
         if not models_dir.exists():
             logger.info(f"Creating directory for whisper models: {models_dir}")
@@ -209,22 +221,35 @@ def transcribe_youtube_video(youtube_url: str, working_dir: str, model_size: str
         start_time = time.time()
 
         segments = model.transcribe(str(wav_file), language=None, translate=False, print_progress=False)
-
-        #print(f"** {Path(audio_path).stem} **\n")
-        logger.info("-- Transcription --")
-        for segment in segments:
-            print(segment.text, end=" ", flush=True)
-        print()
-        logger.info("-- End Transcription --")
-
         time_for_transcription = time.time() - start_time
-        logger.info(f"Transcription completed in {time_for_transcription:.0f} seconds.")
+
+        if to_file_arg is None:
+            # Print to stdout
+            logger.info("-- Transcription --")
+            for segment in segments:
+                print(segment.text.strip(), end=" ", flush=True)
+            print()
+            logger.info("-- End Transcription --")
+            logger.info(f"Transcription completed in {time_for_transcription:.0f} seconds.")
+        else:
+            # Write to file
+            if to_file_arg == "USE_VIDEO_TITLE":
+                output_file_path = f"{video_title}.txt"
+            else:
+                output_file_path = to_file_arg
+            
+            logger.info(f"Writing transcription to '{output_file_path}'...")
+            with open(output_file_path, "w", encoding="utf-8") as f:
+                for segment in segments:
+                    f.write(segment.text.strip())
+                    f.write(" ")
+            logger.info(f"Transcription completed in {time_for_transcription:.0f} seconds and saved to '{output_file_path}'.")
 
         logger.debug(f"Clean up WAV file at {wav_file}")
         wav_file.unlink()
 
     except Exception as e:
-        logger.error(f"Error processing {wav_file}: {str(e)}")
+        # let the error bubble up to the main function
         raise
 
 
@@ -255,30 +280,46 @@ def main() -> int:
         "--yt",
         help="URL of the YouTube video to transcribe"
     )
+    parser.add_argument(
+        "--tofile",
+        nargs='?',
+        const="USE_VIDEO_TITLE",
+        default=None,
+        help="Save transcription to a file. If no filename is provided, it uses the video title."
+    )
+    parser.add_argument(
+        "--nologs",
+        action="store_true",
+        help="Suppress all logging output."
+    )
     
     args = parser.parse_args()
     
     # Set up logging with the specified level
-    setup_logging(getattr(logging, args.log_level))
+    setup_logging(getattr(logging, args.log_level), enabled=not args.nologs)
 
     if not args.yt:
         print("Missing mandatory param --yt.")
         return 1
     
-    if not args.audio_dir:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            logger.debug(f"Saving temp files in {tmpdir}")
-            transcribe_youtube_video(args.yt, tmpdir, args.model)
-            # all files under the temp dir are deleted, together with the whole dir
+    try:
+        if not args.audio_dir:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                logger.debug(f"Saving temp files in {tmpdir}")
+                transcribe_youtube_video(args.yt, tmpdir, args.model, args.tofile)
+                # all files under the temp dir are deleted, together with the whole dir
 
-    else:
-        output_dir = args.audio_dir
-        logger.debug(f"Saving files in {output_dir}")
-        transcribe_youtube_video(args.yt, output_dir, args.model)
+        else:
+            output_dir = args.audio_dir
+            logger.debug(f"Saving files in {output_dir}")
+            transcribe_youtube_video(args.yt, output_dir, args.model, args.tofile)
+    except Exception as e:
+        logger.error(f"Error: {e}")
+        return 1
 
     return 0
 
 
-
 if __name__ == "__main__":
-    main()
+    import sys
+    sys.exit(main())

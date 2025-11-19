@@ -52,6 +52,22 @@ It could be possible to force the automatic translation and transcription to a p
   - large: Best accuracy, slowest
 More on available models at https://absadiki.github.io/pywhispercpp/#pywhispercpp.constants.AVAILABLE_MODELS .
 
+- `--audio-dir`: Directory to save the downloaded audio file. If not specified, a temporary directory is used.
+  ```bash
+  --audio-dir ./audio_files
+  ```
+  The downloaded audio file will be named after the video title.
+
+- `--tofile`: Save transcription to a file. If a filename is provided, it will be used. Otherwise, the filename will be the video title with a `.txt` extension.
+  ```bash
+  --tofile my_transcription.txt
+  ```
+
+- `--nologs`: Suppress all logging output, showing only the final transcription.
+  ```bash
+  --nologs
+  ```
+
 - `--log-level`: Set the logging level (default: "INFO")
   ```bash
   --log-level INFO  # Options: DEBUG, INFO, WARNING, ERROR, CRITICAL
