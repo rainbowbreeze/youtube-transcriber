@@ -136,17 +136,52 @@ def download_youtube_audio(url: str, output_path: str) -> tuple[str, str]:
             'preferredcodec': 'mp3',
             'preferredquality': '4'
         }],
-        # No . between title and ext, because ext has already the . char
-        'outtmpl': os.path.join(output_path, '%(title)s%(ext)s'),
+        # In general, a outtmpl param such this one is used
+        #  'outtmpl': os.path.join(output_path, '%(title)s-%(id)s.%(ext)s'),
+        # and then, to get the name of the file created, the following command is used
+        #  with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        #    info = ydl.extract_info(url, download=True)
+        #    file_name: str = f"{info['title']}-{info['id']}.mp3"
+        #  the .mp3 extension is added because above the final_ext format
+        #   passed was .mp3
+        # But there is a problem. Maybe because of the original title name
+        #  or because some bug in the library (probably the former), the
+        #  library saves the initial audio in m4a or other format to a file
+        #  whit a name ending in a space.
+        # The space is then not reflected in the info['title'], with trims
+        #  it. Because of this, it's not possible to rebuild the correct
+        #  final file name (the one ending in .mp3)
+        # Example
+        #  - YT video https://www.youtube.com/watch?v=iR2525712pM
+        #  - The audio is saved first in $TMPDIR with name "Come si calcola la rendita del fondo pensione？-iR2525712pM.m4a"
+        #    - Note the space at the end of the tile
+        #  - The converted mp3 file is saved in $TMPDIR with name "Come si calcola la rendita del fondo pensione？-iR2525712pM.mp3"
+        #    - The space is still present
+        #  - But info['title'] returns "Come si calcola la rendita del fondo pensione?", without the space
+        #  - So a f"{info['title']}-{info['id']}.mp3" returns "Come si calcola la rendita del fondo pensione?-iR2525712pM.mp3"
+        #      without the space at the end of the title, so the original file name is lost.
+        # To workaround this problem, only the id of the file is used to the outfile mp3 file,
+        #  and then is manually renamed to the desired file name, with title.
+        # Comment this code
+        #'outtmpl': os.path.join(output_path, '%(title)s-%(id)s.%(ext)s'),
+        # And using this one instead
+        'outtmpl': os.path.join(output_path, '%(id)s.%(ext)s'),
     }
 
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=True)
-            sanitized_title = sanitize_filepath(info['title'])
-            file_title = f"{sanitized_title}.mp3"
-            final_audio_path = os.path.join(output_path, file_title)
-            return final_audio_path, sanitized_title
+            original_audio_file_name: str = f"{info['id']}.mp3"
+            dest_video_title: str = sanitize_filepath(f"{info['title']}-{info['id']}")
+            dest_audio_file_name: str = f"{dest_video_title}.mp3"
+            logger.info(f"Original audio file '{original_audio_file_name}', renamed audio file '{dest_audio_file_name}'")
+            # Rename the output file with the extended file name and its title
+            os.rename(
+                os.path.join(output_path, original_audio_file_name),
+                os.path.join(output_path, dest_audio_file_name)
+            )
+            final_audio_path = os.path.join(output_path, dest_audio_file_name)
+            return final_audio_path, dest_video_title
     except yt_dlp.utils.DownloadError as e:
         logger.error(f"Error downloading video: {e}")
         raise
